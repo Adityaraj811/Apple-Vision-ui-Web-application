@@ -86,6 +86,8 @@ export const VisionOSGazeCursor: React.FC<VisionOSGazeCursorProps> = ({
     const yBadgeTo = gsap.quickTo(badge, 'y', { duration: 0.12, ease: 'power3.out' });
 
     const handlePointerMove = (e: PointerEvent) => {
+      // Touch/pen on hybrid laptops would drag the ring around and leave it stranded
+      if (e.pointerType !== 'mouse') return;
       const mx = e.clientX;
       const my = e.clientY;
 

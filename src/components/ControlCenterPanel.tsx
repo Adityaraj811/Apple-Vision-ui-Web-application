@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useDialog } from '../utils/useDialog';
 import { VISION_THEMES, ThemeId, VisionTheme } from '../types/theme';
 import { haptics, HapticEventLog, HapticPattern } from '../utils/haptics';
 import {
@@ -48,15 +49,23 @@ export const ControlCenterPanel: React.FC<ControlCenterPanelProps> = ({
   const [recentEvents, setRecentEvents] = useState<HapticEventLog[]>([]);
   const [activeWave, setActiveWave] = useState<boolean>(false);
 
+  // Only listen while the panel is visible — otherwise every hover haptic re-renders it.
   useEffect(() => {
+    if (!isOpen) return;
+    let waveTimer: ReturnType<typeof setTimeout> | undefined;
     const unsub = haptics.subscribe((ev) => {
       setRecentEvents((prev) => [ev, ...prev.slice(0, 4)]);
       setActiveWave(true);
-      const t = setTimeout(() => setActiveWave(false), 180);
-      return () => clearTimeout(t);
+      clearTimeout(waveTimer);
+      waveTimer = setTimeout(() => setActiveWave(false), 180);
     });
-    return unsub;
-  }, []);
+    return () => {
+      unsub();
+      clearTimeout(waveTimer);
+    };
+  }, [isOpen]);
+
+  useDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -70,8 +79,15 @@ export const ControlCenterPanel: React.FC<ControlCenterPanelProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs transition-opacity">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs transition-opacity"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <aside
+        role="dialog"
+        aria-modal="true"
         aria-label="VisionOS Theme & Haptic Control Center"
         className="relative w-full max-w-md h-full overflow-y-auto bg-white/95 dark:bg-zinc-950/95 border-l border-zinc-200 dark:border-zinc-800 p-6 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col justify-between gap-6"
       >

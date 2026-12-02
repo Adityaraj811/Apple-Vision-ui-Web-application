@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useDialog } from '../utils/useDialog';
 import { VisionTheme } from '../types/theme';
 import { haptics } from '../utils/haptics';
 import { X, Check, Eye, Cpu, Layers, Compass } from 'lucide-react';
@@ -22,6 +23,8 @@ export const InteractiveCloserLookModal: React.FC<InteractiveCloserLookModalProp
   const [submitted, setSubmitted] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
 
+  useDialog(Boolean(topic), onClose);
+
   if (!topic) return null;
 
   const handleNotifySubmit = (e: React.FormEvent) => {
@@ -37,15 +40,24 @@ export const InteractiveCloserLookModal: React.FC<InteractiveCloserLookModalProp
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-      <div className="w-full max-w-2xl rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="closer-look-title"
+        className="w-full max-w-2xl rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden">
         <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             {topic === 'hardware' && <Eye className="w-4 h-4" style={{ color: theme.accent }} />}
             {topic === 'apps' && <Compass className="w-4 h-4" style={{ color: theme.accent }} />}
             {topic === 'design' && <Layers className="w-4 h-4" style={{ color: theme.accent }} />}
             {topic === 'notify' && <Cpu className="w-4 h-4" style={{ color: theme.accent }} />}
-            <h3 className="text-base font-bold tracking-tight">
+            <h3 id="closer-look-title" className="text-base font-bold tracking-tight">
               {topic === 'hardware' && 'A Closer Look at Apple Vision Pro'}
               {topic === 'apps' && 'visionOS Spatial Workspace Architecture'}
               {topic === 'design' && 'Three-Dimensional Laminated Glass & Light Seal'}
@@ -59,6 +71,7 @@ export const InteractiveCloserLookModal: React.FC<InteractiveCloserLookModalProp
               onClose();
             }}
             className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+            aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>

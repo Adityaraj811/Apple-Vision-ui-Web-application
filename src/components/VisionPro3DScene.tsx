@@ -120,6 +120,7 @@ export const VisionPro3DScene: React.FC<VisionPro3DSceneProps> = ({
   const [xraySensors, setXraySensors] = useState<boolean>(false);
   const [autoSpin, setAutoSpin] = useState<boolean>(true);
   const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
+  const [webglUnavailable, setWebglUnavailable] = useState<boolean>(false);
 
   // Mutable state ref for the WebGL loop so React state updates never recreate the scene
   const stateRef = useRef({
@@ -160,6 +161,9 @@ export const VisionPro3DScene: React.FC<VisionPro3DSceneProps> = ({
   // Keyboard shortcut 'H' to toggle HUD dock
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.isContentEditable || target?.tagName === 'TEXTAREA') return;
       if (
         (e.key === 'h' || e.key === 'H') &&
         document.activeElement?.tagName !== 'INPUT' &&
@@ -191,10 +195,19 @@ export const VisionPro3DScene: React.FC<VisionPro3DSceneProps> = ({
     const width = container.clientWidth || 960;
     const height = container.clientHeight || 600;
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
+    // WebGL can be disabled or unavailable (blocklisted GPU, privacy browsers,
+    // old devices). Without this guard the renderer throws and blanks the whole page.
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch (err) {
+      console.warn('VisionPro3DScene: WebGL unavailable, showing static fallback.', err);
+      setWebglUnavailable(true);
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -664,7 +677,17 @@ export const VisionPro3DScene: React.FC<VisionPro3DSceneProps> = ({
       microOledTex.dispose();
       knitTex.dispose();
       shadowTex.dispose();
+      // Free GPU buffers so remounts / HMR don't exhaust the browser's WebGL context limit
+      scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.geometry?.dispose();
+        (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m) => m?.dispose());
+      });
+      scene.environment?.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
+      renderer.domElement.remove();
     };
   }, []);
 
@@ -688,6 +711,20 @@ export const VisionPro3DScene: React.FC<VisionPro3DSceneProps> = ({
     <div className="relative w-full h-[88vh] min-h-[600px] overflow-hidden select-none bg-[#f4f4f6] dark:bg-[#09090b]">
       {/* Dedicated Empty WebGL Mount Container */}
       <div ref={canvasMountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+      {webglUnavailable && (
+        <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
+          <div className="max-w-md space-y-2 text-zinc-600 dark:text-zinc-400">
+            <Rotate3d className="w-8 h-8 mx-auto" style={{ color: theme.accent }} />
+            <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+              3D viewer unavailable
+            </p>
+            <p className="text-xs leading-relaxed">
+              Your browser or device has WebGL turned off, so the interactive Vision Pro model
+              can’t be shown. Enable hardware acceleration or try another browser to explore it in 3D.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Minimal Top-Left Spec Bar (Zero Viewport Occlusion) */}
       <div className="pointer-events-none absolute top-5 left-6 right-6 z-10 flex flex-wrap items-start justify-between gap-4">
@@ -747,7 +784,7 @@ export const VisionPro3DScene: React.FC<VisionPro3DSceneProps> = ({
 
       {/* Unified Collapsible Bottom Control Dock (No backdrop-filter over WebGL for software GL performance) */}
       <div
-        className=" absolute bottom-5 left-1/2 -translate-x-1/2 z-10 w-[min(920px,94vw)] transition-transform duration-300"
+        className="absolute bottom-5 left-1/2 z-10 w-[min(920px,94vw)] transition-transform duration-300"
         style={{
           transform: dockCollapsed ? 'translate(-50%, calc(100% - 34px))' : 'translate(-50%, 0)',
         }}

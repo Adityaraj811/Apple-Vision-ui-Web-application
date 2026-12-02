@@ -27,6 +27,8 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    /* keep anchor targets clear of the fixed 56px header */
+    scroll-padding-top: 4rem;
   }
 
   body {

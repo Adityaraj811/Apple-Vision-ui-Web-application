@@ -37,9 +37,13 @@ export const InteractiveTechVisualizers: React.FC<TechVisualizersProps> = ({ the
       const dpr = window.devicePixelRatio || 1;
       const w = canvas.clientWidth || 800;
       const h = canvas.clientHeight || 460;
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
+      // canvas.width is an integer; compare rounded sizes or fractional DPRs
+      // (1.25, 1.5, 2.625…) reallocate the backing store every frame.
+      const backingW = Math.round(w * dpr);
+      const backingH = Math.round(h * dpr);
+      if (canvas.width !== backingW || canvas.height !== backingH) {
+        canvas.width = backingW;
+        canvas.height = backingH;
       }
 
       ctx.save();
@@ -188,9 +192,13 @@ export const InteractiveTechVisualizers: React.FC<TechVisualizersProps> = ({ the
       const dpr = window.devicePixelRatio || 1;
       const w = canvas.clientWidth || 800;
       const h = canvas.clientHeight || 460;
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
+      // canvas.width is an integer; compare rounded sizes or fractional DPRs
+      // (1.25, 1.5, 2.625…) reallocate the backing store every frame.
+      const backingW = Math.round(w * dpr);
+      const backingH = Math.round(h * dpr);
+      if (canvas.width !== backingW || canvas.height !== backingH) {
+        canvas.width = backingW;
+        canvas.height = backingH;
       }
 
       ctx.save();
@@ -324,9 +332,13 @@ export const InteractiveTechVisualizers: React.FC<TechVisualizersProps> = ({ the
       const dpr = window.devicePixelRatio || 1;
       const w = canvas.clientWidth || 800;
       const h = canvas.clientHeight || 400;
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
+      // canvas.width is an integer; compare rounded sizes or fractional DPRs
+      // (1.25, 1.5, 2.625…) reallocate the backing store every frame.
+      const backingW = Math.round(w * dpr);
+      const backingH = Math.round(h * dpr);
+      if (canvas.width !== backingW || canvas.height !== backingH) {
+        canvas.width = backingW;
+        canvas.height = backingH;
       }
 
       ctx.save();
@@ -362,8 +374,8 @@ export const InteractiveTechVisualizers: React.FC<TechVisualizersProps> = ({ the
 
       // Draw M2 & R1 Silicon Packages
       [
-        { x: m2X, title: ' M2', sub: '10-Core GPU · 16-Core Neural', accent: '#38bdf8' },
-        { x: r1X, title: ' R1', sub: '12ms Sensor Stream Processor', accent: theme.accent },
+        { x: m2X, title: 'M2', sub: '10-Core GPU · 16-Core Neural', accent: '#38bdf8' },
+        { x: r1X, title: 'R1', sub: '12ms Sensor Stream Processor', accent: theme.accent },
       ].forEach((chip) => {
         // Outer metallic substrate
         ctx.beginPath();

@@ -45,9 +45,13 @@ export const SpatialStageCanvas: React.FC<SpatialStageCanvasProps> = ({
       const dpr = window.devicePixelRatio || 1;
       const w = canvas.clientWidth || 800;
       const h = canvas.clientHeight || 500;
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
+      // canvas.width is an integer; compare rounded sizes or fractional DPRs
+      // (1.25, 1.5, 2.625…) reallocate the backing store every frame.
+      const backingW = Math.round(w * dpr);
+      const backingH = Math.round(h * dpr);
+      if (canvas.width !== backingW || canvas.height !== backingH) {
+        canvas.width = backingW;
+        canvas.height = backingH;
       }
 
       ctx.save();
