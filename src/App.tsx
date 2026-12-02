@@ -14,6 +14,7 @@ import { ControlCenterPanel } from './components/ControlCenterPanel';
 import { GitHubExportModal } from './components/GitHubExportModal';
 import { InteractiveCloserLookModal, ModalTopic } from './components/InteractiveCloserLookModal';
 import { VisionOSGazeCursor } from './components/VisionOSGazeCursor';
+import { SectionErrorBoundary } from './components/SectionErrorBoundary';
 import {
   Play,
   Pause,
@@ -266,7 +267,8 @@ export default function App() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Github className="w-3.5 h-3.5" />
-                <span>Push to Adityaraj811/Apple-Vision-ui-Web-application</span>
+                <span className="sm:hidden">Push to GitHub</span>
+                <span className="hidden sm:inline">Push to Adityaraj811/Apple-Vision-ui-Web-application</span>
               </button>
             </div>
           </div>
@@ -280,7 +282,7 @@ export default function App() {
           <div className="max-w-7xl mx-auto px-6 pt-12 pb-6 text-center space-y-4">
             <div className="flex items-center justify-center gap-2 text-xs font-mono-tabular text-zinc-500 dark:text-zinc-400">
               <span style={{ color: currentTheme.accent }} className="font-semibold">
-                 Vision Pro
+                Apple Vision Pro
               </span>
               <span aria-hidden="true">·</span>
               <span>Interactive 3D WebGL Hardware &amp; GSAP Eye-Tracking Focus Studio</span>
@@ -321,7 +323,9 @@ export default function App() {
 
           {/* Interactive Three.js 3D WebGL Viewport (#page7–#page13 integrated + zero 404s) */}
           <div id="page7">
-            <VisionPro3DScene theme={currentTheme} isDark={isDark} />
+            <SectionErrorBoundary label="3D Vision Pro viewer">
+              <VisionPro3DScene theme={currentTheme} isDark={isDark} />
+            </SectionErrorBoundary>
           </div>
         </section>
 
@@ -550,7 +554,9 @@ export default function App() {
         </section>
 
         {/* #page18 & #page19 — Interactive 25-Step Exploded Optical Stack Canvas */}
-        <OpticalStackCanvas theme={currentTheme} isDark={isDark} />
+        <SectionErrorBoundary label="Optical stack visualizer">
+          <OpticalStackCanvas theme={currentTheme} isDark={isDark} />
+        </SectionErrorBoundary>
 
         {/* #page20 — Spatial Audio Acoustic Raytracing Stage */}
         <section id="page20" className="relative py-24 px-6 bg-black text-white border-t border-zinc-900">
@@ -573,7 +579,9 @@ export default function App() {
         </section>
 
         {/* #page21, #page22, #page23 — Zero-404 Interactive Eye Tracking, 12-Camera Sensor Array, and M2+R1 Silicon Visualizers */}
-        <InteractiveTechVisualizers theme={currentTheme} />
+        <SectionErrorBoundary label="Technology visualizers">
+          <InteractiveTechVisualizers theme={currentTheme} />
+        </SectionErrorBoundary>
 
         {/* Quiet Footer with GitHub Export Action */}
         <footer className="py-12 px-6 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400 text-xs">
@@ -633,6 +641,7 @@ export default function App() {
       />
 
       <InteractiveCloserLookModal
+        key={detailModalTopic ?? 'closed'}
         topic={detailModalTopic}
         onClose={() => setDetailModalTopic(null)}
         theme={currentTheme}

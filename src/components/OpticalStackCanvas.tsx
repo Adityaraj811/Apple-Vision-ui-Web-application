@@ -64,9 +64,13 @@ export const OpticalStackCanvas: React.FC<OpticalStackCanvasProps> = ({ theme, i
       const dpr = window.devicePixelRatio || 1;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
-        canvas.width = width * dpr;
-        canvas.height = height * dpr;
+      // canvas.width is an integer; compare rounded sizes or fractional DPRs
+      // (1.25, 1.5, 2.625…) reallocate the backing store every frame.
+      const backingW = Math.round(width * dpr);
+      const backingH = Math.round(height * dpr);
+      if (canvas.width !== backingW || canvas.height !== backingH) {
+        canvas.width = backingW;
+        canvas.height = backingH;
       }
 
       ctx.save();

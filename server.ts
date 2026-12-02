@@ -3,6 +3,7 @@ import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
+import crypto from 'crypto';
 
 dotenv.config();
 
@@ -27,6 +28,39 @@ function getActiveGitHubToken(): string | null {
   return null;
 }
 
+// --- Security guards -------------------------------------------------------
+// The push endpoint commits with the *server's* GitHub token. If this server is
+// deployed publicly, any visitor could otherwise write to the repo. Write/OAuth
+// routes are therefore limited to local requests unless explicitly enabled.
+const REMOTE_GITHUB_WRITE_ENABLED = process.env.ALLOW_REMOTE_GITHUB_PUSH === 'true';
+const SAFE_NAME = /^[A-Za-z0-9_.-]{1,100}$/;
+const SAFE_BRANCH = /^(?!.*\.\.)[A-Za-z0-9_./-]{1,200}$/;
+const pendingOAuthStates = new Set<string>();
+
+function isLoopback(req: express.Request): boolean {
+  const addr = req.socket.remoteAddress || '';
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+}
+
+function requireGitHubWriteAccess(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) {
+  if (REMOTE_GITHUB_WRITE_ENABLED || isLoopback(req)) {
+    next();
+    return;
+  }
+  res.status(403).json({
+    error:
+      'GitHub push is only available when running locally. Set ALLOW_REMOTE_GITHUB_PUSH=true to enable it on a deployed server (not recommended for public sites).',
+  });
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 function getRedirectUri(): string {
   const baseUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
   return `${baseUrl}/auth/callback`;
@@ -36,6 +70,10 @@ function getRedirectUri(): string {
 app.get('/api/github/status', async (req, res) => {
   const owner = (req.query.owner as string) || DEFAULT_REPO_OWNER;
   const repo = (req.query.repo as string) || DEFAULT_REPO_NAME;
+  if (!SAFE_NAME.test(owner) || !SAFE_NAME.test(repo)) {
+    res.status(400).json({ error: 'Invalid repository owner or name.' });
+    return;
+  }
   const token = getActiveGitHubToken();
 
   const headers: Record<string, string> = {
@@ -97,7 +135,7 @@ app.get('/api/github/status', async (req, res) => {
 });
 
 // 2. GitHub OAuth Popup Authorization URL Endpoint
-app.get('/api/auth/url', (req, res) => {
+app.get('/api/auth/url', requireGitHubWriteAccess, (req, res) => {
   const clientId = process.env.CLIENT_ID;
   if (!clientId) {
     res.status(400).json({
@@ -107,10 +145,15 @@ app.get('/api/auth/url', (req, res) => {
   }
 
   const redirectUri = getRedirectUri();
+  // CSRF protection for the OAuth round-trip
+  const state = crypto.randomBytes(16).toString('hex');
+  pendingOAuthStates.add(state);
+  setTimeout(() => pendingOAuthStates.delete(state), 10 * 60 * 1000).unref();
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     scope: 'repo',
+    state,
   });
 
   const authUrl = `https://github.com/login/oauth/authorize?${params.toString()}`;
@@ -127,6 +170,13 @@ const oauthCallbackHandler = async (req: express.Request, res: express.Response)
     res.status(400).send('Missing OAuth code or CLIENT_ID/CLIENT_SECRET configuration.');
     return;
   }
+
+  const state = req.query.state as string | undefined;
+  if (!state || !pendingOAuthStates.has(state)) {
+    res.status(400).send('Invalid or expired OAuth state. Please start the GitHub connection again.');
+    return;
+  }
+  pendingOAuthStates.delete(state);
 
   try {
     const tokenResp = await fetch('https://github.com/login/oauth/access_token', {
@@ -166,7 +216,7 @@ const oauthCallbackHandler = async (req: express.Request, res: express.Response)
   <body style="background:#09090b;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;">
     <script>
       if (window.opener) {
-        window.opener.postMessage({ type: 'OAUTH_AUTH_SUCCESS' }, '*');
+        window.opener.postMessage({ type: 'OAUTH_AUTH_SUCCESS' }, window.location.origin);
         window.close();
       } else {
         window.location.href = '/';
@@ -176,14 +226,16 @@ const oauthCallbackHandler = async (req: express.Request, res: express.Response)
   </body>
 </html>`);
   } catch (err) {
-    res.status(500).send(`OAuth callback error: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    res
+      .status(500)
+      .send(`OAuth callback error: ${escapeHtml(err instanceof Error ? err.message : 'Unknown error')}`);
   }
 };
 
-app.get(['/auth/callback', '/auth/callback/'], oauthCallbackHandler);
+app.get(['/auth/callback', '/auth/callback/'], requireGitHubWriteAccess, oauthCallbackHandler);
 
 // 4. Push Upgraded Files Directly to Adityaraj811/Apple-Vision-ui-Web-application via GitHub Git Data API
-app.post('/api/github/push', async (req, res) => {
+app.post('/api/github/push', requireGitHubWriteAccess, async (req, res) => {
   const token = getActiveGitHubToken();
   if (!token) {
     res.status(401).json({
@@ -207,6 +259,20 @@ app.post('/api/github/push', async (req, res) => {
     mode?: 'standalone' | 'react';
     files?: Record<string, string>;
   };
+
+  if (!SAFE_NAME.test(owner) || !SAFE_NAME.test(repo) || !SAFE_BRANCH.test(branch)) {
+    res.status(400).json({ error: 'Invalid repository owner, name, or branch.' });
+    return;
+  }
+  if (mode !== 'react' && files && typeof files === 'object') {
+    const badPath = Object.keys(files).find(
+      (p) => typeof files[p] !== 'string' || p.startsWith('/') || p.split('/').includes('..') || p.startsWith('.git')
+    );
+    if (badPath !== undefined) {
+      res.status(400).json({ error: `Refusing to write unsafe file path: ${badPath}` });
+      return;
+    }
+  }
 
   const headers = {
     Authorization: `Bearer ${token}`,

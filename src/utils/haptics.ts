@@ -9,6 +9,24 @@ export interface HapticEventLog {
   timestamp: string;
 }
 
+// localStorage throws in sandboxed iframes / blocked-cookie modes; never let that
+// break module import (it would blank the whole app).
+function safeGet(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSet(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* storage unavailable — keep in-memory value only */
+  }
+}
+
 class HapticEngine {
   private audioCtx: AudioContext | null = null;
   private enabled: boolean = true;
@@ -18,10 +36,12 @@ class HapticEngine {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      const savedEnabled = localStorage.getItem('vision_haptics_enabled');
-      const savedIntensity = localStorage.getItem('vision_haptics_intensity');
+      const savedEnabled = safeGet('vision_haptics_enabled');
+      const savedIntensity = parseFloat(safeGet('vision_haptics_intensity') ?? '');
       if (savedEnabled !== null) this.enabled = savedEnabled === 'true';
-      if (savedIntensity !== null) this.intensity = parseFloat(savedIntensity);
+      if (Number.isFinite(savedIntensity)) {
+        this.intensity = Math.max(0.1, Math.min(1, savedIntensity));
+      }
     }
   }
 
@@ -32,7 +52,7 @@ class HapticEngine {
   public setEnabled(val: boolean): void {
     this.enabled = val;
     if (typeof window !== 'undefined') {
-      localStorage.setItem('vision_haptics_enabled', String(val));
+      safeSet('vision_haptics_enabled', String(val));
     }
     if (val) {
       this.trigger('selection', 'Haptic Engine Enabled');
@@ -46,7 +66,7 @@ class HapticEngine {
   public setIntensity(val: number): void {
     this.intensity = Math.max(0.1, Math.min(1, val));
     if (typeof window !== 'undefined') {
-      localStorage.setItem('vision_haptics_intensity', String(this.intensity));
+      safeSet('vision_haptics_intensity', String(this.intensity));
     }
   }
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { useDialog } from '../utils/useDialog';
 import { VisionTheme } from '../types/theme';
 import { haptics } from '../utils/haptics';
 import {
@@ -415,6 +416,11 @@ An interactive 3D WebGL & Spatial UI showcase inspired by Apple Vision Pro and v
 - **Taptic Haptic Feedback Engine**: Web Vibration API + Web Audio API micro-acoustic transients.`,
 };
 
+/** Single-quote a string for POSIX shells so commit messages can't break the copied command. */
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
 export const GitHubExportModal: React.FC<GitHubExportModalProps> = ({ isOpen, onClose, theme }) => {
   const [selectedFile, setSelectedFile] = useState<ExportFileKey>('index.html');
   const [copiedFile, setCopiedFile] = useState<string | null>(null);
@@ -464,6 +470,8 @@ export const GitHubExportModal: React.FC<GitHubExportModalProps> = ({ isOpen, on
   // Listen for OAuth popup success message
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
+      // Only trust the OAuth popup served from our own origin
+      if (event.origin !== window.location.origin) return;
       if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
         haptics.trigger('success', 'GitHub OAuth Connected');
         fetchRepoStatus();
@@ -472,6 +480,8 @@ export const GitHubExportModal: React.FC<GitHubExportModalProps> = ({ isOpen, on
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
   }, [fetchRepoStatus]);
+
+  useDialog(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -493,6 +503,14 @@ export const GitHubExportModal: React.FC<GitHubExportModalProps> = ({ isOpen, on
   };
 
   const handlePushToGitHub = async () => {
+    const branch = statusData?.repo.defaultBranch || 'main';
+    if (
+      !window.confirm(
+        `This will commit directly to ${repoOwner}/${repoName} on branch "${branch}" and overwrite the exported files. Continue?`
+      )
+    ) {
+      return;
+    }
     setIsPushing(true);
     setPushResult(null);
     haptics.trigger('medium', `Pushing to ${repoOwner}/${repoName}...`);
@@ -503,7 +521,7 @@ export const GitHubExportModal: React.FC<GitHubExportModalProps> = ({ isOpen, on
         body: JSON.stringify({
           owner: repoOwner,
           repo: repoName,
-          branch: statusData?.repo.defaultBranch || 'main',
+          branch,
           commitMessage,
           mode: pushMode,
           files: UPGRADED_FILES,
@@ -534,15 +552,22 @@ export const GitHubExportModal: React.FC<GitHubExportModalProps> = ({ isOpen, on
 
   const gitCommands = `git remote set-url origin https://github.com/${repoOwner}/${repoName}.git || git remote add origin https://github.com/${repoOwner}/${repoName}.git
 git add .
-git commit -m "${commitMessage}"
+git commit -m ${shellQuote(commitMessage)}
 git branch -M main
 git push -u origin main`;
 
   const handleCopy = (text: string, key: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedFile(key);
-    haptics.trigger('success', `Copied ${key}`);
-    setTimeout(() => setCopiedFile(null), 2000);
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setCopiedFile(key);
+        haptics.trigger('success', `Copied ${key}`);
+        setTimeout(() => setCopiedFile(null), 2000);
+      })
+      .catch(() => {
+        haptics.trigger('heavy', 'Clipboard unavailable');
+        setPushResult({ error: 'Clipboard access was blocked by the browser. Select and copy the text manually.' });
+      });
   };
 
   const handleDownloadFile = (filename: ExportFileKey) => {
@@ -552,19 +577,29 @@ git push -u origin main`;
     a.href = url;
     a.download = filename;
     a.click();
-    URL.revokeObjectURL(url);
+    // Revoking synchronously can cancel the download in Safari
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     haptics.trigger('success', `Downloaded ${filename}`);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
-      <div className="w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="github-export-title"
+        className="w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-2xl flex flex-col">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Github className="w-5 h-5" style={{ color: theme.accent }} />
             <div>
-              <h2 className="text-base font-bold tracking-tight">
+              <h2 id="github-export-title" className="text-base font-bold tracking-tight">
                 Push to GitHub — {repoOwner}/{repoName}
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -579,6 +614,7 @@ git push -u origin main`;
               onClose();
             }}
             className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+            aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
@@ -704,7 +740,8 @@ git push -u origin main`;
 
               <button
                 type="button"
-                disabled={isPushing}
+                disabled={isPushing || !statusData?.connected}
+                title={statusData?.connected ? undefined : 'Connect GitHub first'}
                 onClick={handlePushToGitHub}
                 className="px-5 py-2.5 rounded-xl text-xs font-semibold text-white flex items-center gap-2 shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 style={{ backgroundColor: theme.accent }}
